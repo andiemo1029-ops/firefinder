@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Fire Finder</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+    <style>
+        body { font-family: Arial; text-align:center; }
+        #map { height: 500px; margin-top:20px; }
+    </style>
+</head>
+<body>
+
+<h2>🔥 Find Nearby Fire Stations</h2>
+
+<input id="address" placeholder="Enter address">
+<button onclick="search()">Search</button>
+
+<div id="map"></div>
+<ul id="results"></ul>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+let map = L.map('map').setView([37.77, -122.41], 13);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+let markers = [];
+
+function clearMarkers(){
+    markers.forEach(m => map.removeLayer(m));
+    markers = [];
+}
+
+function search(){
+    let address = document.getElementById("address").value;
+
+    fetch("/search", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({address})
+    })
+    .then(res=>res.json())
+    .then(data=>{
+        clearMarkers();
+
+        map.setView([data.center.lat, data.center.lon], 13);
+
+        data.stations.forEach(s=>{
+            let m = L.marker([s.lat, s.lon]).addTo(map)
+                .bindPopup(`${s.name}<br>${s.distance} km`);
+            markers.push(m);
+
+            let li = document.createElement("li");
+            li.innerText = `${s.name} - ${s.distance} km`;
+            document.getElementById("results").appendChild(li);
+        });
+    });
+}
+</script>
+
+</body>
+</html>

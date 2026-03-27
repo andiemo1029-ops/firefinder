@@ -1,0 +1,62 @@
+from flask import Flask, render_template, request, jsonify
+import requests
+import math
+
+app = Flask(__name__)
+
+@app.after_request
+def add_headers(response):
+    response.headers['X-Frame-Options'] = 'ALLOWALL'
+    return response
+
+def distance(lat1, lon1, lat2, lon2):
+    R = 6371
+    dlat = math.radians(lat2 - lat1)
+    dlon = math.radians(lon2 - lon1)
+    a = math.sin(dlat/2)**2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon/2)**2
+    return R * (2 * math.atan2(math.sqrt(a), math.sqrt(1-a)))
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+@app.route("/search", methods=["POST"])
+def search():
+    address = request.json.get("address")
+
+    geo_url = f"https://nominatim.openstreetmap.org/search?q={address}&format=json"
+    geo_res = requests.get(geo_url).json()
+
+    if not geo_res:
+        return jsonify({"error": "Address not found"})
+
+    lat = float(geo_res[0]['lat'])
+    lon = float(geo_res[0]['lon'])
+
+    query = f"""
+    [out:json];
+    node["amenity"="fire_station"](around:10000,{lat},{lon});
+    out;
+    """
+
+    res = requests.post("http://overpass-api.de/api/interpreter", data={'data': query}).json()
+
+    stations = []
+    for el in res['elements']:
+        dist = distance(lat, lon, el['lat'], el['lon'])
+        stations.append({
+            "name": el.get('tags', {}).get('name', "Fire Station"),
+            "lat": el['lat'],
+            "lon": el['lon'],
+            "distance": round(dist, 2)
+        })
+
+    stations.sort(key=lambda x: x['distance'])
+
+    return jsonify({
+        "center": {"lat": lat, "lon": lon},
+        "stations": stations[:10]
+    })
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=10000)
